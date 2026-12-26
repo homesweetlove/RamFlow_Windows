@@ -1,4 +1,6 @@
-# RamFlow
+# RamFlow for Windows
+
+[Technical report and analysis for all three studies](https://github.com/homesweetlove/RamFlow_Windows/tree/5abc2645a6cbe693303a355f8f9dc12caf77fa8c/paper) · [Review history #5](https://github.com/homesweetlove/RamFlow_Windows/pull/5) · [Linux version](https://github.com/homesweetlove/RamFlow_Linux)
 
 ## Protecting the work in the foreground
 
@@ -56,7 +58,7 @@ The recorded memory figures concern **RamFlow's own process**, not total Windows
 
 ## Run
 
-Download `RamFlow-0.3.4-windows-x64.zip` from the [latest public release](https://github.com/homesweetlove/RamFlow/releases/latest), extract it, and run `RamFlow-native/RamFlow.exe`. The .NET runtime is bundled, so Python or an SDK installation is not required. Keep the bundled DLLs and `RamFlow.Service.exe` in the same folder.
+Download `RamFlow-0.3.4-windows-x64.zip` from the [v0.3.4 release and checksums](https://github.com/homesweetlove/RamFlow_Windows/releases/tag/v0.3.4), extract it, and run `RamFlow-native/RamFlow.exe`. The .NET runtime is bundled, so Python or an SDK installation is not required. Keep the bundled DLLs and `RamFlow.Service.exe` in the same folder.
 
 The default mode is **Dry Run**. On every launch, real optimization is disabled first so you can review the expected behavior before applying changes. To enable real changes, choose **Reopen as administrator** in Settings, disable Dry Run, and confirm. Exiting from the system tray restores the resource settings changed by RamFlow. The X button hides the window and its running taskbar button while the tray and background engine keep running. Launch RamFlow again or double-click the tray icon to reopen the existing window. Choose Exit in the tray menu to shut down completely.
 

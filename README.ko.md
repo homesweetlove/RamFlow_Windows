@@ -1,11 +1,13 @@
-# RamFlow
+# RamFlow for Windows
+
+[세 가지 실험의 기술 보고서와 분석 코드](https://github.com/homesweetlove/RamFlow_Windows/tree/5abc2645a6cbe693303a355f8f9dc12caf77fa8c/paper) · [수정 이력 #5](https://github.com/homesweetlove/RamFlow_Windows/pull/5) · [Linux 버전](https://github.com/homesweetlove/RamFlow_Linux)
 
 [![English](https://img.shields.io/badge/Language-English-2F81F7)](README.md)
 [![한국어](https://img.shields.io/badge/언어-한국어-2F81F7)](README.ko.md)
 
 <img src="native/RamFlow.UI/Assets/ramflow.png" width="72" alt="RamFlow icon" />
 
-현재 사용 중인 작업을 보호하는 Windows 리소스 오케스트레이터입니다. 최신 배포 **0.3.4은 C#/.NET 10 + WPF**로 구현했습니다. Python/PySide6 0.2.0은 호환·회귀 검증용으로 보존했습니다.
+현재 사용 중인 작업을 보호하는 Windows 리소스 오케스트레이터입니다. 공개 버전 **0.3.4는 C#/.NET 10 + WPF**로 구현했습니다. Python/PySide6 0.2.0은 호환·회귀 검증용으로 보존했습니다.
 
 ## 현재 사용하는 작업의 응답을 보호한 결과
 
@@ -57,7 +59,7 @@ RamFlow의 목표는 단순히 **“RAM을 최대한 비우는 것”이 아니�
 
 ## 실행
 
-[최신 공개 릴리스](https://github.com/homesweetlove/RamFlow/releases/latest)의 `RamFlow-0.3.4-windows-x64.zip`을 풀고 `RamFlow-native/RamFlow.exe`를 실행하세요. .NET 런타임을 포함하므로 Python이나 SDK 설치가 필요 없습니다. 폴더의 DLL과 `RamFlow.Service.exe`를 함께 유지하세요.
+[v0.3.4 배포 파일 및 체크섬](https://github.com/homesweetlove/RamFlow_Windows/releases/tag/v0.3.4)의 `RamFlow-0.3.4-windows-x64.zip`을 풀고 `RamFlow-native/RamFlow.exe`를 실행하세요. .NET 런타임을 포함하므로 Python이나 SDK 설치가 필요 없습니다. 폴더의 DLL과 `RamFlow.Service.exe`를 함께 유지하세요.
 
 기본값은 **Dry Run**입니다. 시작할 때마다 실제 최적화를 해제하고 예상 동작부터 보여줍니다. 실제 적용은 설정의 **관리자로 다시 열기**를 선택하고 Dry Run을 해제한 뒤 확인합니다. 트레이에서 종료하면 변경한 자원 설정을 복원합니다. X 버튼을 누르면 창과 작업표시줄 실행 버튼이 사라지고 트레이에서 백그라운드로 계속 동작합니다. 다시 실행하거나 트레이 아이콘을 더블클릭하면 기존 창이 열립니다. 완전히 종료하려면 트레이 메뉴의 종료를 선택하세요.
 
