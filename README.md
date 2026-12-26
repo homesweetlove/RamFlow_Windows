@@ -47,6 +47,12 @@ The [synthetic workload study](docs/BACKGROUND_CONTROL_STUDY.ko.md) compared fiv
 
 Both workloads traded background throughput for faster foreground responses. The baselines differ, so the gap between the latency reductions cannot isolate the effect of memory control.
 
+## Paper
+
+A technical report covering the design and three measurement studies. Every number is recomputed from the published CSVs.
+
+**[RamFlow paper (English PDF)](paper/en/RamFlow-paper-en.pdf)** · [Korean PDF](paper/ko/RamFlow-paper-ko.pdf) · [Sources and reproduction](paper/README.md)
+
 ## Engineering story — from constraints to measured results
 
 On a low-memory Windows PC, when should RamFlow intervene, and how can it restore the previous settings safely?
