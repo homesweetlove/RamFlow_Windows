@@ -1,6 +1,6 @@
 # RamFlow for Windows
 
-[Technical report and analysis for all three studies](https://github.com/homesweetlove/RamFlow_Windows/tree/5abc2645a6cbe693303a355f8f9dc12caf77fa8c/paper) · [Review history #5](https://github.com/homesweetlove/RamFlow_Windows/pull/5) · [Linux version](https://github.com/homesweetlove/RamFlow_Linux)
+[Technical report and analysis for all three studies](paper/README.md) · [Chrome and VS Code results](https://homesweetlove.github.io/work.html#ramflow) · [Linux version](https://github.com/homesweetlove/RamFlow_Linux)
 
 [![English](https://img.shields.io/badge/Language-English-2F81F7)](README.md)
 [![한국어](https://img.shields.io/badge/언어-한국어-2F81F7)](README.ko.md)

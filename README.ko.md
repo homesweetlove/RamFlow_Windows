@@ -1,6 +1,6 @@
 # RamFlow for Windows
 
-[세 가지 실험의 기술 보고서와 분석 코드](https://github.com/homesweetlove/RamFlow_Windows/tree/5abc2645a6cbe693303a355f8f9dc12caf77fa8c/paper) · [수정 이력 #5](https://github.com/homesweetlove/RamFlow_Windows/pull/5) · [Linux 버전](https://github.com/homesweetlove/RamFlow_Linux)
+[세 가지 실험의 기술 보고서와 분석 코드](paper/README.md) · [Chrome·VS Code 결과 보기](https://homesweetlove.github.io/work.html#ramflow) · [Linux 버전](https://github.com/homesweetlove/RamFlow_Linux)
 
 [![English](https://img.shields.io/badge/Language-English-2F81F7)](README.md)
 [![한국어](https://img.shields.io/badge/언어-한국어-2F81F7)](README.ko.md)
