@@ -2,9 +2,18 @@
 
 [Technical report and analysis for all three studies](https://github.com/homesweetlove/RamFlow_Windows/tree/5abc2645a6cbe693303a355f8f9dc12caf77fa8c/paper) · [Review history #5](https://github.com/homesweetlove/RamFlow_Windows/pull/5) · [Linux version](https://github.com/homesweetlove/RamFlow_Linux)
 
-## Protecting the work in the foreground
+[![English](https://img.shields.io/badge/Language-English-2F81F7)](README.md)
+[![한국어](https://img.shields.io/badge/언어-한국어-2F81F7)](README.ko.md)
 
-When background work competes with the active app, RamFlow lets explicitly selected background jobs yield resources. On one PC, five paired fresh sessions per app compared a generated dashboard in real Chrome and a generated TypeScript document in real VS Code under fixed synthetic background CPU/memory contention. These are **medians of the five block-level p95 latencies**.
+<img src="native/RamFlow.UI/Assets/ramflow.png" width="72" alt="RamFlow icon" />
+
+RamFlow protects the active Windows application when other processes compete for resources. The [v0.3.4 release](#run) uses C# with .NET 10 and WPF. The project retains the Python/PySide6 v0.2.0 implementation for compatibility and regression testing.
+
+## Chrome and VS Code latency in the development build
+
+The November 10, 2026 study used a development build that lets users select background jobs to run at lower CPU and memory priority. The public v0.3.4 ZIP was released on October 7.
+
+On one PC under synthetic CPU and memory contention, each app ran five paired sessions with RamFlow off and on. Each session used a generated Chrome dashboard or a generated TypeScript document in VS Code. The table shows the **median of five session p95 values**, each based on 30 operations per condition.
 
 | Reproduced workflow | Without | With | p95 reduction |
 | --- | ---: | ---: | ---: |
@@ -13,15 +22,15 @@ When background work competes with the active app, RamFlow lets explicitly selec
 | VS Code edit → completion API | 99.36ms | 50.52ms | 49.2% |
 | VS Code edit → save API | 62.46ms | 31.60ms | 49.4% |
 
-All four features improved in 5/5 paired blocks. Background processing rate decreased about 60%. The study completed 20 conditions and 1,200 feature operations, verifying result correctness and restoration of changed resource settings.
+All four operations were faster in all five pairs. **Background throughput fell 60.0% with Chrome and 60.3% with VS Code.** The test checked the results of 1,200 operations across 20 conditions and verified that resource settings were restored.
 
 **[Actual-app study](docs/REAL_APP_STUDY.ko.md)** · [Per-block CSV](docs/evidence/2026-11-10-real-apps/trials.csv) · [Protocol and summary JSON](docs/evidence/2026-11-10-real-apps/summary.json)
 
 ![Paired Chrome and VS Code workflow measurements](docs/evidence/2026-11-10-real-apps/comparison.png)
 
-## Development: explicit background control
+## How the development build controls background work
 
-The current working branch and separate test ZIP add opt-in background executable paths, a memory-aware job queue, and a disposable WPF UI backed by `RamFlow.Tray.exe`. These additions are not claimed to be present in the existing public v0.3.4 ZIP.
+The current source and separate test ZIP include three changes.
 
 Explicit background targets may yield CPU/memory priority without the 30-minute idle wait, including during fullscreen foreground activity. Foreground/same-name foreground, system, whitelist, unknown activity and process-identity protections remain mandatory; busy-app trimming is not enabled by this opt-in. CPU demand uses 80% entry/60% release hysteresis. Background throughput may decrease.
 
@@ -29,21 +38,18 @@ The background-job screen accepts an executable, a JSON argument array and an es
 
 Closing the window transfers control to a readiness-confirmed lightweight tray, exits WPF, and keeps the same engine and jobs. Reopening preserves settings; a newly started engine defaults to Dry Run. Keep all three executables and their DLLs together. Handoff failure retains the existing UI.
 
-[Measured follow-up](docs/BACKGROUND_CONTROL_STUDY.ko.md): in five paired blocks of one synthetic mixed CPU/memory workload, foreground request p95 fell about44% while background processing rate fell about60%. This is a resource-yielding tradeoff, not a promise of total speed or memory-only improvement.
+The [synthetic workload study](docs/BACKGROUND_CONTROL_STUDY.ko.md) compared five paired blocks per workload, with a different baseline for each.
 
-[Actual-app follow-up](docs/REAL_APP_STUDY.ko.md): five paired sessions/app exercised a generated dashboard in real Chrome and generated-document features in real VS Code under synthetic background contention. Feature p95 medians fell about45–49%, with about60% lower background progress.
+| Workload | Baseline | Foreground p95 reduction | Background throughput reduction |
+| --- | --- | ---: | ---: |
+| CPU and memory contention | RamFlow off | 43.6% | 59.6% |
+| CPU contention alone | Previous engine | 4.8% | 38.4% |
 
-[![English](https://img.shields.io/badge/Language-English-2F81F7)](README.md)
-[![한국어](https://img.shields.io/badge/언어-한국어-2F81F7)](README.ko.md)
-
-<img src="native/RamFlow.UI/Assets/ramflow.png" width="72" alt="RamFlow icon" />
-
-RamFlow is a Windows resource orchestrator designed to protect the work you are actively using. The latest release, **0.3.4, is implemented in C#/.NET 10 + WPF**. The Python/PySide6 0.2.0 version is preserved for compatibility and regression validation.
-
+Both workloads traded background throughput for faster foreground responses. The baselines differ, so the gap between the latency reductions cannot isolate the effect of memory control.
 
 ## Engineering story — from constraints to measured results
 
-RamFlow is designed around a question: **how can a low-memory Windows PC protect the user's active work while making conservative, reversible resource-management decisions?** This is not an automatic “free RAM” button.
+On a low-memory Windows PC, when should RamFlow intervene, and how can it restore the previous settings safely?
 
 | Problem / decision | How it is addressed | Evidence and limits |
 | --- | --- | --- |
