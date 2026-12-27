@@ -1,137 +1,115 @@
 # RamFlow for Windows
 
-[Technical report and analysis for all three studies](paper/README.md) · [Chrome and VS Code results](https://homesweetlove.github.io/work.html#ramflow) · [Linux version](https://github.com/homesweetlove/RamFlow_Linux)
+<img src="native/RamFlow.UI/Assets/ramflow.png" width="72" alt="RamFlow icon" />
+
+RamFlow yields reversible CPU and memory priority from selected background work so the active Windows application keeps responding under contention.
+
+[![C#](https://img.shields.io/badge/C%23-239120?logo=csharp&logoColor=white)](native/RamFlow.Core)
+[![.NET 10](https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet&logoColor=white)](native/RamFlow.UI/RamFlow.UI.csproj)
+[![Windows](https://img.shields.io/badge/Windows-0078D6?logo=windows&logoColor=white)](https://github.com/homesweetlove/RamFlow_Windows)
+[![WPF](https://img.shields.io/badge/WPF-5C2D91)](native/RamFlow.UI/RamFlow.UI.csproj)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Native Windows validation](https://github.com/homesweetlove/RamFlow_Windows/actions/workflows/native.yml/badge.svg)](https://github.com/homesweetlove/RamFlow_Windows/actions/workflows/native.yml)
 
 [![English](https://img.shields.io/badge/Language-English-2F81F7)](README.md)
 [![한국어](https://img.shields.io/badge/언어-한국어-2F81F7)](README.ko.md)
 
-<img src="native/RamFlow.UI/Assets/ramflow.png" width="72" alt="RamFlow icon" />
+[Technical report](paper/README.md) · [Chrome and VS Code results](https://homesweetlove.github.io/work.html#ramflow) · [Linux version](https://github.com/homesweetlove/RamFlow_Linux)
 
-RamFlow protects the active Windows application when other processes compete for resources. The [v0.3.4 release](#run) uses C# with .NET 10 and WPF. The project retains the Python/PySide6 v0.2.0 implementation for compatibility and regression testing.
+Current source is C# / .NET 10 / WPF, with a separate user-session engine and a lightweight tray. The public [v0.3.4 ZIP](https://github.com/homesweetlove/RamFlow_Windows/releases/tag/v0.3.4) (7 October 2026) is the last packaged release. Explicit background control, the memory-aware job queue, and WPF-to-tray handoff landed after that ZIP. Python/PySide6 v0.2.0 remains for compatibility and regression tests.
 
-## Chrome and VS Code latency in the development build
+## Architecture
 
-The November 10, 2026 study used a development build that lets users select background jobs to run at lower CPU and memory priority. The public v0.3.4 ZIP was released on October 7.
+The user-session engine samples Windows counters, admits queued jobs only when memory headroom allows, journals original process settings, then restores those settings when the foreground, policy, or process identity changes.
 
-On one PC under synthetic CPU and memory contention, each app ran five paired sessions with RamFlow off and on. Each session used a generated Chrome dashboard or a generated TypeScript document in VS Code. The table shows the **median of five session p95 values**, each based on 30 operations per condition.
+```mermaid
+flowchart LR
+    UI["WPF UI / RamFlow.Tray"] -->|"per-user Named Pipe"| ENG["User-session engine"]
+    ENG --> MON["Workload monitor"]
+    MON --> Q["Memory-aware job queue"]
+    MON --> POL["Pressure and protection policy"]
+    Q --> ADJ["Reversible priority adjustment"]
+    POL --> ADJ
+    ADJ --> JRN["Original-values journal"]
+    JRN --> RST["Safe restoration"]
+    RST --> MON
+```
+
+| Stage | Implementation |
+| --- | --- |
+| Workload monitor | RAM, Commit, cache, Standby, Modified, CPU, disk, page-in/out, battery, and supported GPU/temperature counters. Pressure uses an EMA, hysteresis, and consecutive confirmation. See [`Policy.cs`](native/RamFlow.Core/Policy.cs). |
+| Memory-aware job queue | [`BackgroundJobQueue`](native/RamFlow.Core/BackgroundJobs.cs) starts a waiting job only when available RAM covers the declared estimate plus the reserve (default 1024 MiB) and projected Commit stays at or below 85% of the Commit limit. Default concurrency is 1. Estimates are admission hints, not allocation caps. |
+| Reversible priority adjustment | Designated executables and queued jobs can drop to Memory Priority 3, CPU Below Normal, and EcoQoS without the 30-minute idle wait. CPU demand uses 80% entry / 60% release hysteresis. Foreground, same-name foreground, system, whitelist, unknown-activity, and identity checks still apply. |
+| Safe restoration | Original Memory Priority, CPU priority, EcoQoS, and CPU Sets are written to `restore-journal.json` before the Win32 calls. Restore checks PID creation time. Failed restores retry. The journal is replayed on the next launch after a forced stop. |
+
+Closing the WPF window starts `RamFlow.Tray.exe`, waits for a ready signal, then exits WPF. The same engine and running jobs stay up. A failed handoff keeps the existing UI. Details: [native architecture](docs/NATIVE_ARCHITECTURE.md).
+
+## Paired benchmark results
+
+All figures below are medians of five block-level p95 values. They come from the published CSVs, not from a multi-machine sample. Measurements used a **development build after v0.3.4**, on one PC, under synthetic background CPU and memory contention.
+
+### Chrome and VS Code workflows — 10 November 2026
+
+Each app ran five paired sessions with RamFlow off and on. Chrome used a generated local dashboard; VS Code used a generated TypeScript document. Each condition collected 30 operations per feature. The primary Chrome endpoint is client dispatch to the observed double-`requestAnimationFrame` boundary. VS Code times are built-in completion and save API promises.
 
 | Reproduced workflow | Without | With | p95 reduction |
 | --- | ---: | ---: | ---: |
-| Chrome search → rendering boundary | 88.15ms | 48.14ms | 45.4% |
-| Chrome sort → rendering boundary | 88.56ms | 48.95ms | 44.7% |
-| VS Code edit → completion API | 99.36ms | 50.52ms | 49.2% |
-| VS Code edit → save API | 62.46ms | 31.60ms | 49.4% |
+| Chrome search → rendering boundary | 88.15 ms | 48.14 ms | 45.4% |
+| Chrome sort → rendering boundary | 88.56 ms | 48.95 ms | 44.7% |
+| VS Code edit → completion API | 99.36 ms | 50.52 ms | 49.2% |
+| VS Code edit → save API | 62.46 ms | 31.60 ms | 49.4% |
 
-All four operations were faster in all five pairs. **Background throughput fell 60.0% with Chrome and 60.3% with VS Code.** The test checked the results of 1,200 operations across 20 conditions and verified that resource settings were restored.
-
-**[Actual-app study](docs/REAL_APP_STUDY.ko.md)** · [Per-block CSV](docs/evidence/2026-11-10-real-apps/trials.csv) · [Protocol and summary JSON](docs/evidence/2026-11-10-real-apps/summary.json)
+All four operations were faster in all five pairs. Background throughput fell **60.0%** with Chrome and **60.3%** with VS Code. The run checked 1,200 operations across 20 conditions and confirmed that resource settings were restored. Scope of that comparison: production Core plus the packaged tray, with the eight background load processes left outside the job queue and with working-set trimming off.
 
 ![Paired Chrome and VS Code workflow measurements](docs/evidence/2026-11-10-real-apps/comparison.png)
 
-## How the development build controls background work
+[Actual-app study](docs/REAL_APP_STUDY.ko.md) · [Per-block CSV](docs/evidence/2026-11-10-real-apps/trials.csv) · [Protocol and summary JSON](docs/evidence/2026-11-10-real-apps/summary.json)
 
-The current source and separate test ZIP include three changes.
+### Synthetic foreground SHA-256 — 9 November 2026
 
-Explicit background targets may yield CPU/memory priority without the 30-minute idle wait, including during fullscreen foreground activity. Foreground/same-name foreground, system, whitelist, unknown activity and process-identity protections remain mandatory; busy-app trimming is not enabled by this opt-in. CPU demand uses 80% entry/60% release hysteresis. Background throughput may decrease.
-
-The background-job screen accepts an executable, a JSON argument array and an estimated memory requirement. Default concurrency is 1; admission requires the default 1024MiB reserve plus the declared estimate and projected Commit <=85%. Estimates are not enforced allocation limits. Cancellation affects waiting jobs only; running work is not killed on manager exit. Waiting jobs are not automatically replayed after restart. Arbitrary external-app cache deletion is not provided.
-
-Closing the window transfers control to a readiness-confirmed lightweight tray, exits WPF, and keeps the same engine and jobs. Reopening preserves settings; a newly started engine defaults to Dry Run. Keep all three executables and their DLLs together. Handoff failure retains the existing UI.
-
-The [synthetic workload study](docs/BACKGROUND_CONTROL_STUDY.ko.md) compared five paired blocks per workload, with a different baseline for each.
+Five paired blocks per workload. Foreground work was a 256 MiB SHA-256 request. Background load was eight disposable processes.
 
 | Workload | Baseline | Foreground p95 reduction | Background throughput reduction |
 | --- | --- | ---: | ---: |
 | CPU and memory contention | RamFlow off | 43.6% | 59.6% |
 | CPU contention alone | Previous engine | 4.8% | 38.4% |
 
-Both workloads traded background throughput for faster foreground responses. The baselines differ, so the gap between the latency reductions cannot isolate the effect of memory control.
+The two baselines differ, so the gap between those latency reductions is a mixed comparison. Working-set trimming was off. Queue serialization was outside this latency window.
 
-## Paper
+![Foreground latency and background throughput under mixed contention](docs/evidence/2026-11-09-background-control/comparison.png)
 
-A technical report covering the design and three measurement studies. Every number is recomputed from the published CSVs.
+[Background-control study](docs/BACKGROUND_CONTROL_STUDY.ko.md) · [Per-block CSV](docs/evidence/2026-11-09-background-control/trials.csv) · [Protocol and summary JSON](docs/evidence/2026-11-09-background-control/summary.json)
 
-**[RamFlow paper (English PDF)](paper/en/RamFlow-paper-en.pdf)** · [Korean PDF](paper/ko/RamFlow-paper-ko.pdf) · [Sources and reproduction](paper/README.md)
+An earlier [low-memory trimming study](docs/SCARCITY_STUDY.ko.md) left foreground completion time essentially unchanged. Working-set reduction remains a last-resort memory path, separate from the latency results above.
 
-## Engineering story — from constraints to measured results
+### RamFlow process footprint — v0.3.3 → v0.3.4
 
-On a low-memory Windows PC, when should RamFlow intervene, and how can it restore the previous settings safely?
+Three internal runs of WPF startup and nine-page navigation. These numbers describe **RamFlow's own process**, not system RAM saved or foreground speed. Raw repetitions are not published.
 
-| Problem / decision | How it is addressed | Evidence and limits |
-| --- | --- | --- |
-| Pressure fluctuates | Pressure-score EMA, hysteresis, confirmed level changes | [Policy source](native/RamFlow.Core/Policy.cs) — heuristic, not guaranteed to predict lag |
-| Optimizations can interrupt ongoing work | Foreground, system, active-I/O and unknown-activity protection; conservative cooldowns | [Engine source](native/RamFlow.Core/Engine.cs) and mock tests |
-| Process state must recover | Original priority settings journaled before writes, identity checks and retrying restores | Restore cannot instantly reverse a working-set trim |
-| The tool itself consumes RAM | v0.3.3 → v0.3.4 process-footprint comparison | Internal 3-run medians: **347.6 → 165.0 MiB resident** and **263.5 → 80.6 MiB private** |
+| Measurement | v0.3.3 | v0.3.4 |
+| --- | ---: | ---: |
+| Peak resident memory | 347.6 MiB | 165.0 MiB |
+| Private memory | 263.5 MiB | 80.6 MiB |
 
-The recorded memory figures concern **RamFlow's own process**, not total Windows RAM saved or improvement to foreground app speed. Raw repetitions and confidence intervals are not currently published. The later foreground-workflow comparison is reported separately above, with per-block results and background processing cost.
+A later single UI→tray handoff measurement recorded UI private Commit falling from 55.27 MiB to 12.57 MiB while the same engine kept running ([handoff.json](docs/evidence/2026-11-09-background-control/handoff.json)).
 
-**Read the full evidence-backed [Engineering Case Study](docs/ENGINEERING_CASE_STUDY.md)** ([한국어](docs/ENGINEERING_CASE_STUDY.ko.md)) · [Native architecture](docs/NATIVE_ARCHITECTURE.md) · [Validation](docs/VALIDATION.md) · [Controlled measurement plan](docs/MEASUREMENT_PROTOCOL.md)
+Paper: [English PDF](paper/en/RamFlow-paper-en.pdf) · [Korean PDF](paper/ko/RamFlow-paper-ko.pdf) · [sources and reproduction](paper/README.md). Every paper number is recomputed from `docs/evidence/*/trials.csv`.
 
-## Run
+## Build and quickstart
 
-Download `RamFlow-0.3.4-windows-x64.zip` from the [v0.3.4 release and checksums](https://github.com/homesweetlove/RamFlow_Windows/releases/tag/v0.3.4), extract it, and run `RamFlow-native/RamFlow.exe`. The .NET runtime is bundled, so Python or an SDK installation is not required. Keep the bundled DLLs and `RamFlow.Service.exe` in the same folder.
+There is no `.sln`. Native projects target `net10.0-windows` except Storage, which targets `net10.0`. GitHub Actions builds on `windows-latest` with the .NET 10 SDK.
 
-The default mode is **Dry Run**. On every launch, real optimization is disabled first so you can review the expected behavior before applying changes. To enable real changes, choose **Reopen as administrator** in Settings, disable Dry Run, and confirm. Exiting from the system tray restores the resource settings changed by RamFlow. The X button hides the window and its running taskbar button while the tray and background engine keep running. Launch RamFlow again or double-click the tray icon to reopen the existing window. Choose Exit in the tray menu to shut down completely.
+### Run the public v0.3.4 package
 
-## Features
+1. Download `RamFlow-0.3.4-windows-x64.zip` from the [v0.3.4 release](https://github.com/homesweetlove/RamFlow_Windows/releases/tag/v0.3.4) and verify the published checksums.
+2. Extract the ZIP and run `RamFlow-native/RamFlow.exe`.
+3. Keep the bundled DLLs and `RamFlow.Service.exe` in the same folder. The .NET runtime is included.
 
-| Area | Implementation |
-|---|---|
-| Monitoring | RAM/Commit/cache/Standby/Modified, CPU, disk, page-in/out, battery, and supported GPU/temperature counters |
-| Pressure | Memory Pressure EMA, hysteresis, consecutive confirmation, Commit crisis detection, and System Pressure calculated only from available sensors |
-| Foreground First | Protects the active app, same-name processes, and task groups; restoration is checked about every 250 ms |
-| App Nap | Memory Priority/CPU Below Normal/EcoQoS for apps idle for 30 minutes, with pressure-dependent, limited Working Set reduction for observed inactive apps |
-| CPU Sets | Uses official CPU topology and EfficiencyClass data; can select efficient cores for idle apps on hybrid, single-group systems; OFF by default |
-| Prediction | Optional learning of time-of-day and app-switch frequency to protect frequently used apps; prediction alone never trims Working Sets |
-| Safe restore | Records original values before changes, retries selected API failures, validates process creation time, and replays the restore journal on the next launch after a forced shutdown |
-| Model storage | HOT/WARM/COLD analysis, streamed archiving, SHA-256/size/atomic metadata, explicit space reclamation, and model execution after restore |
-| Cloud | Connected sync folders such as Google Drive/OneDrive or HTTPS WebDAV. Passwords are kept in memory only |
-| Pagefile | Windows automatic/balanced/Low RAM/development/gaming/AI/manual modes, recommendations based on observed Commit, first-state backup, and confirmed apply/restore |
-| Benchmarking | Manual start/stop sessions, CPU/memory/page-input and sampling-cost records, selected-program ready/completion timing, explicit JSON/CSV export, and Frame Time/tokens/sec CSV analysis |
-| UI | Nine Korean-language screens, graphs, process/group/protection reasons, tray controls, pause, and work modes |
-| Separate engine | Dedicated .NET process in the user session, per-user-SID Named Pipe, local-only access, and size/connection/admin-token validation |
-| Install/update | Per-user install, Start Menu integration, optional startup, verified update install/restart, and restore-before-uninstall behavior |
+That ZIP matches the 7 October 2026 release notes. Current `main` adds the job queue, explicit background-yield list, and `RamFlow.Tray.exe` on top of that package.
 
-## Protection and limited intervention
+### Build current source
 
-RamFlow protects system, service, security, driver, AI, music, download, render, compile, server, and insufficiently identified applications. Whitelisting is name-based. It does not intervene when memory conditions are healthy, and it also considers CPU load and battery state. New changes are suspended while a full-screen application is active. Working Set reduction is limited to one application at a time, at least two minutes apart globally, and at least 15 minutes apart for the same PID. Observed inactivity is required for 10 minutes under high memory pressure, 3 minutes under severe pressure, or 1 minute under critical pressure. CPU and power adjustments retain the 30-minute inactivity requirement. RamFlow does not use automatic process termination, Realtime Priority, kernel hooking, or Standby List clearing.
-
-Working Set reduction additionally requires **less than 1 GiB of available physical RAM**. With at least 1 GiB available, RamFlow preserves resident pages even if relative or Commit pressure is high, to avoid unnecessary page faults when returning to an app. The existing inactivity, protection, and cooldown checks still apply below this limit. This headroom limit is a conservative policy guard, not a measured optimum for every PC.
-
-Immediately before applying a real change and again during restoration, RamFlow verifies the PID creation time, user ownership, session, system path, and Critical status. Restoration uses the first observed value, and restore records are retained even if a query temporarily fails. Immediate restoration after a power loss or forced shutdown is impossible, but the restore journal is replayed on the next launch. The OS itself reloads Working Set pages when they are accessed again.
-
-## Model archiving and restoration
-
-In Model Storage, choose the source folder and an archive folder or HTTPS WebDAV collection. Analyze first, select files, and then run **Archive · Keep original**. When Dry Run is enabled, transfers are simulated as well.
-
-A matching hash inside a sync folder verifies the local copy only; it does not guarantee that the cloud provider has completed the server-side upload. Removing the original requires a separate confirmation. Verify the provider's upload status and archived file yourself. For WebDAV, RamFlow performs a full GET hash check after a successful PUT response. Cloud storage is never used as RAM or a pagefile.
-
-COLD files are managed using GUID metadata. You can restore them from the list or use **Auto-restore model and run** to define a runtime executable and a JSON array of arguments. The restored model path is appended as the final argument. Operations are rejected for files currently in use, modified originals, damaged archives, conflicts, path escapes, junctions, symbolic links, sparse files, and online-only files. HOT/WARM/COLD classification based on file timestamps may differ from actual usage frequency.
-
-## Installation, service, and removal
-
-Portable use requires no installation. Per-user installation is available through the UI or `Install.ps1` in the distribution folder.
-
-```powershell
-./Install.ps1                    # User Programs + Start Menu
-./Install.ps1 -DesktopShortcut   # Above + desktop shortcut with dedicated icon
-./Install.ps1 -Startup           # Above + startup for the current user
-./Install.ps1 -MonitorService    # Administrator: also install the separate system monitor service
-./Uninstall.ps1                 # Exit from the tray first
-```
-
-The SCM service only performs monitoring because a service running in Session 0 cannot observe the user's foreground application. Real resource adjustments are handled by the separate engine in the user session. The administrative service executable is stored under write-restricted Program Files and its state under write-restricted ProgramData. The service is not installed by default.
-
-From the Update screen, RamFlow checks the public repository, verifies SHA-256, and then offers installation and restart of the new version. Installation requires user confirmation and is initiated from a normally privileged window. If the optional SCM monitor service is installed, updating it requires removal and reinstallation with administrator privileges.
-
-Uninstall removes the installation folder, the Start Menu/startup entries created by that installation, and the optional service. If RamFlow changed the pagefile configuration, restore the original setting with administrator privileges first. Model-recovery metadata under `%LOCALAPPDATA%\RamFlowNative`, user models, and cloud files are preserved. Deleting this metadata can remove the information needed to automatically restore archived models.
-
-## Build and validation
-
-Benchmark sessions are **OFF by default** and create no sampling worker until started. They run on a separate lowest-priority thread, retain at most 256 observations, back off under pressure, stop within 30 minutes, and write reports only on request. They never enable intervention or change the optimizer's protection/restoration policies. An independent, standard-library Python 3 tool, `benchmark-observer.py` (also bundled in the native ZIP), observes trials with RamFlow absent, in Dry Run, or already approved for intervention. See the [benchmark guide](docs/BENCHMARK.md) for mode verification, observer costs and an OFF/ON protocol. Measurements establish observations, not guaranteed speed improvements.
-
-Windows, the .NET 10 SDK, and Python 3 are required. Python is used only for validation scripts.
+Windows, the .NET 10 SDK, and Python 3 are required. Python is used by validation scripts only.
 
 ```powershell
 dotnet run --project native/RamFlow.Tests -c Release
@@ -140,16 +118,61 @@ dotnet run --project native/RamFlow.Storage.Tests -c Release
 ./scripts/build-native.ps1
 ```
 
-Validation covers mock regressions, Windows API round trips that modify only self-created child processes, mock Named Pipe authorization and clean shutdown, model archive/restore using test files only, creation of the real WPF window, and install/uninstall flows inside test-only folders. GitHub Actions performs the same Windows build. Automated validation does not modify a real user's pagefile, register SCM services, or upload to external cloud storage.
+`build-native.ps1` runs the native and storage tests, publishes self-contained `win-x64` builds of `RamFlow.UI`, `RamFlow.Service`, and `RamFlow.Tray` into `dist/RamFlow-native`, then writes `dist/RamFlow-0.3.4-windows-x64.zip`. After a source build, keep `RamFlow.exe`, `RamFlow.Service.exe`, `RamFlow.Tray.exe`, and their DLLs together.
 
-## Windows-aware design choices and measurement scope
+Default mode is **Dry Run**. Real changes require **Reopen as administrator** in Settings, then disabling Dry Run and confirming. Tray **Exit** restores settings RamFlow changed. The window close button hands off to the tray when `RamFlow.Tray.exe` is present.
 
-The documented Background I/O Mode can only be applied to the calling process, so RamFlow applies it to its own engine rather than changing another application's I/O priority through undocumented Nt APIs. Instead, it protects active I/O work and adjusts CPU/EcoQoS for idle apps. Restorable CPU Sets are used instead of permanently pinning CPU affinity. RamFlow does not force the foreground app onto P-cores.
+Portable use needs no install. From the extracted distribution folder (`dist/RamFlow-native` after a source build):
 
-If GPU/ACPI temperature counters are unavailable, they are shown as unsupported. GPU values represent observable dedicated usage only; they do not imply total VRAM capacity or guarantee per-model KV cache availability. Page-in is a page count, not a hard-fault event count. Application-ready time and scheduling jitter are not equivalent to real input latency. Game/LLM/IDE results are measured using the runtime or CSV selected by the user. Performance improvements are not guaranteed across environments.
+```powershell
+./Install.ps1
+./Install.ps1 -DesktopShortcut
+./Install.ps1 -Startup
+./Install.ps1 -MonitorService
+./Uninstall.ps1
+```
 
-WPF was chosen instead of WinUI 3 to avoid an additional deployment dependency. RamFlow does not use kernel drivers or hooks. See [Architecture](docs/NATIVE_ARCHITECTURE.md) and [Validation](docs/VALIDATION.md) for details on official APIs and validation scope. Instructions for the Python 0.2.0 version are available in the [legacy version documentation](docs/LEGACY_PYTHON.md).
+`-MonitorService` needs administrator rights and installs a Session 0 observer only. Resource changes stay in the user-session engine. Exit from the tray before uninstalling.
+
+Legacy Python v0.2.0: [docs/LEGACY_PYTHON.md](docs/LEGACY_PYTHON.md). Built-in and external measurement: [docs/BENCHMARK.md](docs/BENCHMARK.md).
+
+## Safety and reversibility
+
+| Rule | Behavior |
+| --- | --- |
+| Default | Dry Run. A new engine starts with real changes disabled. |
+| Privilege | Live optimization and job enqueue require an administrator UI token. |
+| Journal first | Original process values are persisted before priority, EcoQoS, or CPU Sets writes. |
+| Identity | PID creation time, user, session, system path, and Critical status are rechecked before apply and restore. |
+| Foreground | The active app and same-name processes stay protected. Restore is rechecked about every 250 ms. |
+| Unknown state | Missing activity data is treated as protected. |
+| Fullscreen | Automatic management and working-set trim pause. Designated background priority yield can still run. |
+| Working set | Trim requires available physical RAM below 1 GiB, High or worse pressure, observed inactivity, and cooldowns (120 s global, 900 s per PID). Windows reloads trimmed pages on later access; RamFlow cannot instantly restore the old working-set size. |
+| Queue | Dry Run and Pause do not start waiting jobs. Cancel applies to waiting jobs only. Manager exit does not kill running work. Waiting jobs are not replayed after restart. |
+| Out of scope | No automatic process termination, Realtime Priority, kernel hooks, undocumented Nt I/O priority writes against other processes, or Standby List clearing. |
+| Crash / power loss | Immediate restore is impossible. The next launch replays `restore-journal.json`. |
+
+Background yield can reduce background throughput. Measurements on one PC do not guarantee the same latency change on other hardware. See [validation](docs/VALIDATION.md) and the [engineering case study](docs/ENGINEERING_CASE_STUDY.md) ([한국어](docs/ENGINEERING_CASE_STUDY.ko.md)).
+
+## Features in current source
+
+| Area | Implementation |
+| --- | --- |
+| Monitoring | RAM/Commit/cache/Standby/Modified, CPU, disk, page-in/out, battery, supported GPU/temperature counters |
+| Pressure | Memory Pressure EMA, hysteresis, consecutive confirmation, Commit crisis detection |
+| Foreground First | Active app, same-name processes, and task groups; about 250 ms restore checks |
+| Explicit background yield | Full executable paths in Settings; queued jobs owned by RamFlow |
+| Job queue | Executable, JSON argument array, estimated memory; concurrency 1–16; reserve 256–65536 MiB |
+| App Nap | After 30 minutes idle: Memory Priority / CPU Below Normal / EcoQoS; limited working-set relief only under the 1 GiB headroom rule |
+| CPU Sets | Official topology and EfficiencyClass; hybrid single-group systems; OFF by default |
+| Prediction | Optional time-of-day and app-switch counts; prediction never authorizes a working-set trim |
+| Model storage | HOT/WARM/COLD analysis, streamed archive, SHA-256, explicit reclaim, restore-then-run |
+| Cloud | Sync folders or HTTPS WebDAV; passwords stay in memory |
+| Pagefile | Documented modes, Commit-based recommendation, first-state backup, confirmed apply/restore |
+| IPC | Per-user-SID Named Pipe, local only, size/connection/admin-token checks |
+
+Model archiving stores files. It does not use cloud storage as RAM or a pagefile. A matching hash in a sync folder verifies the local copy only.
 
 ## License
 
-Project-authored source code is licensed under the [MIT License](LICENSE). Bundled dependencies and third-party components retain their respective licenses; see [Third-party notices](THIRD_PARTY_NOTICES.md).
+Project-authored source is [MIT](LICENSE). Bundled dependencies keep their own licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
