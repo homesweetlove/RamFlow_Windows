@@ -1,3 +1,13 @@
+<p align="center">
+  <strong>English</strong> |
+  <a href="./README.ko.md">한국어</a> |
+  <a href="./README.ja.md">日本語</a> |
+  <a href="./README.zh-CN.md">简体中文</a> |
+  <a href="./README.es.md">Español</a> |
+  <a href="./README.de.md">Deutsch</a> |
+  <a href="./README.fr.md">Français</a>
+</p>
+
 # RamFlow for Windows
 
 <img src="native/RamFlow.UI/Assets/ramflow.png" width="72" alt="RamFlow icon" />
@@ -10,9 +20,6 @@ RamFlow yields reversible CPU and memory priority from selected background work 
 [![WPF](https://img.shields.io/badge/WPF-5C2D91)](native/RamFlow.UI/RamFlow.UI.csproj)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Native Windows validation](https://github.com/homesweetlove/RamFlow_Windows/actions/workflows/native.yml/badge.svg)](https://github.com/homesweetlove/RamFlow_Windows/actions/workflows/native.yml)
-
-[![English](https://img.shields.io/badge/Language-English-2F81F7)](README.md)
-[![한국어](https://img.shields.io/badge/언어-한국어-2F81F7)](README.ko.md)
 
 [Technical report](paper/README.md) · [Chrome and VS Code results](https://homesweetlove.github.io/work.html#ramflow) · [Linux version](https://github.com/homesweetlove/RamFlow_Linux)
 
